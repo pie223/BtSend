@@ -1,14 +1,19 @@
-done with AI
-
 # BT Send
 
 Adds **"Send via Bluetooth"** to the Android share menu for **any** file type
-(.kml, .kmz, .gpx, anything). The file keeps its real name. No root needed.
+(.kml, .kmz, .gpx, anything). No root needed.
+
+Files the phone's Bluetooth normally refuses are sent with an extra ending:
+`track.kml` arrives as `track.kml.xml`, `map.kmz` as `map.kmz.zip`.
+Delete the extra ending on the receiving phone. Photos, PDFs and other
+supported files keep their name.
 
 ## How it works
 Android hides Bluetooth from the share menu for file types that aren't on its
 list. This app appears for every file, copies it to its own cache, and opens
 the phone's normal Bluetooth device picker directly, which skips that list.
+Some phones (e.g. Oukitel) also check the file name's ending, which is why
+unsupported files get .xml, .txt or .zip added while sending.
 
 The receiving phone still decides what it accepts. Phones that accept all
 types (Samsung, Xiaomi and others) receive anything. A stock-Android phone may

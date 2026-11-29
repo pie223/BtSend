@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">BT Send</string>
     <string name="share_label">Send via Bluetooth</string>
-    <string name="share_label_renamed">Send via Bluetooth (renamed)</string>
     <string name="no_file">No file to send</string>
     <string name="no_bt">Bluetooth sharing not found on this phone</string>
     <string name="failed">Could not read the file</string>

@@ -25,8 +25,9 @@ import java.util.Locale;
 /**
  * Receives any file from the share menu, copies it into the app's cache,
  * and hands it straight to the system Bluetooth app with an explicit intent.
- * An explicit intent skips the file-type list that normally hides
- * Bluetooth from the share menu. The file keeps its real name.
+ * Files whose type the phone's Bluetooth refuses get .xml, .txt or .zip
+ * added to the name (track.kml -> track.kml.xml), because some phones check
+ * the name's ending. Supported files (photos, PDFs...) keep their name.
  */
 public class ShareActivity extends Activity {
 
@@ -50,15 +51,11 @@ public class ShareActivity extends Activity {
             return;
         }
 
-        // The "renamed" share entry adds .xml/.txt/.zip for phones that check names.
-        ComponentName self = getIntent().getComponent();
-        final boolean renamed = self != null && self.getClassName().endsWith("Renamed");
-
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final ArrayList<File> copies = copyToCache(sources, renamed);
+                final ArrayList<File> copies = copyToCache(sources);
                 main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -124,7 +121,7 @@ public class ShareActivity extends Activity {
         return null;
     }
 
-    private ArrayList<File> copyToCache(List<Uri> sources, boolean renamed) {
+    private ArrayList<File> copyToCache(List<Uri> sources) {
         File base = new File(getCacheDir(), FilesProvider.DIR);
         deleteOld(base);
         File batch = new File(base, String.valueOf(System.currentTimeMillis()));
@@ -133,7 +130,7 @@ public class ShareActivity extends Activity {
         for (int i = 0; i < sources.size(); i++) {
             Uri src = sources.get(i);
             String name = sanitize(displayName(src), i);
-            if (renamed) name = name + FilesProvider.safeSuffixFor(name);
+            name = name + FilesProvider.safeSuffixFor(name);
             File dir = new File(batch, String.valueOf(i));
             if (!dir.mkdirs() && !dir.isDirectory()) continue;
             File target = new File(dir, name);

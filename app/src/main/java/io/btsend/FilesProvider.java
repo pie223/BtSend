@@ -43,7 +43,7 @@ public class FilesProvider extends ContentProvider {
         return b.build();
     }
 
-    /** Extension to add in "renamed" mode so even strict phones accept the file. */
+    /** Extension added to unsupported files so the phone's Bluetooth accepts them. */
     static String safeSuffixFor(String name) {
         String real = mimeForName(name);
         String send = sendTypeForName(name);
