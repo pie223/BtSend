@@ -158,11 +158,18 @@ public class ShareActivity extends Activity {
         if (files.size() == 1) {
             Uri uri = files.get(0);
             send = new Intent(Intent.ACTION_SEND);
-            send.setType(FilesProvider.mimeForName(uri.getLastPathSegment()));
+            send.setType(FilesProvider.sendTypeForName(uri.getLastPathSegment()));
             send.putExtra(Intent.EXTRA_STREAM, uri);
         } else {
             send = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            send.setType("*/*");
+            String type = FilesProvider.sendTypeForName(files.get(0).getLastPathSegment());
+            for (Uri u : files) {
+                if (!type.equals(FilesProvider.sendTypeForName(u.getLastPathSegment()))) {
+                    type = "application/zip";
+                    break;
+                }
+            }
+            send.setType(type);
             send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
         }
         ClipData clip = ClipData.newRawUri("", files.get(0));

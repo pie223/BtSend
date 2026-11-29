@@ -52,6 +52,35 @@ public class FilesProvider extends ContentProvider {
         return "application/octet-stream";
     }
 
+    /** Types the stock Bluetooth app is willing to send and receive. */
+    private static final String[] ALLOWED = {
+            "image/", "video/", "audio/",
+            "text/plain", "text/html", "text/xml",
+            "text/x-vcard", "text/x-vcalendar", "text/calendar",
+            "application/zip", "application/pdf", "application/msword",
+            "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.",
+            "application/vnd.oasis.opendocument."
+    };
+
+    /**
+     * The type label sent over Bluetooth. Allowed types are sent as they are;
+     * anything else is labelled as a close allowed type (XML-based files as
+     * text/xml, text as text/plain, everything else as zip) so the Bluetooth
+     * app accepts it. The file name, and so the real extension, is unchanged.
+     */
+    static String sendTypeForName(String name) {
+        String real = mimeForName(name);
+        for (String a : ALLOWED) {
+            if (a.endsWith("/") || a.endsWith(".") ? real.startsWith(a) : real.equals(a)) {
+                return real;
+            }
+        }
+        if (real.contains("xml")) return "text/xml";
+        if (real.startsWith("text/")) return "text/plain";
+        return "application/zip";
+    }
+
     private File fileFor(Uri uri) throws FileNotFoundException {
         List<String> segs = uri.getPathSegments();
         if (segs.isEmpty()) throw new FileNotFoundException();
@@ -76,7 +105,7 @@ public class FilesProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return mimeForName(uri.getLastPathSegment());
+        return sendTypeForName(uri.getLastPathSegment());
     }
 
     @Override
