@@ -1,0 +1,137 @@
+package io.btsend;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Minimal read-only provider that serves the cached copies to the
+ * Bluetooth app, reporting each file's real name, size and type.
+ */
+public class FilesProvider extends ContentProvider {
+
+    static final String AUTHORITY = "io.btsend.files";
+    static final String DIR = "out";
+
+    static Uri uriFor(Context context, File file) throws IOException {
+        File base = new File(context.getCacheDir(), DIR).getCanonicalFile();
+        String path = file.getCanonicalPath();
+        String root = base.getPath() + File.separator;
+        if (!path.startsWith(root)) throw new IOException("Outside cache");
+        Uri.Builder b = new Uri.Builder().scheme("content").authority(AUTHORITY);
+        for (String seg : path.substring(root.length()).split(File.separator)) {
+            b.appendPath(seg);
+        }
+        return b.build();
+    }
+
+    static String mimeForName(String name) {
+        if (name != null) {
+            int dot = name.lastIndexOf('.');
+            if (dot >= 0 && dot < name.length() - 1) {
+                String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+                String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                if (mime != null) return mime;
+                if (ext.equals("gpx")) return "application/gpx+xml";
+                if (ext.equals("kml")) return "application/vnd.google-earth.kml+xml";
+                if (ext.equals("kmz")) return "application/vnd.google-earth.kmz";
+            }
+        }
+        return "application/octet-stream";
+    }
+
+    private File fileFor(Uri uri) throws FileNotFoundException {
+        List<String> segs = uri.getPathSegments();
+        if (segs.isEmpty()) throw new FileNotFoundException();
+        try {
+            File base = new File(getContext().getCacheDir(), DIR).getCanonicalFile();
+            File f = base;
+            for (String s : segs) f = new File(f, s);
+            f = f.getCanonicalFile();
+            if (!f.getPath().startsWith(base.getPath() + File.separator) || !f.isFile()) {
+                throw new FileNotFoundException(uri.toString());
+            }
+            return f;
+        } catch (IOException e) {
+            throw new FileNotFoundException(uri.toString());
+        }
+    }
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return mimeForName(uri.getLastPathSegment());
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection,
+                        String[] selectionArgs, String sortOrder) {
+        File f;
+        try {
+            f = fileFor(uri);
+        } catch (FileNotFoundException e) {
+            return null;
+        }
+        if (projection == null) {
+            projection = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+        }
+        String[] cols = new String[projection.length];
+        Object[] values = new Object[projection.length];
+        int n = 0;
+        for (String col : projection) {
+            if (OpenableColumns.DISPLAY_NAME.equals(col)) {
+                cols[n] = col;
+                values[n++] = f.getName();
+            } else if (OpenableColumns.SIZE.equals(col)) {
+                cols[n] = col;
+                values[n++] = f.length();
+            }
+        }
+        String[] outCols = new String[n];
+        Object[] outVals = new Object[n];
+        System.arraycopy(cols, 0, outCols, 0, n);
+        System.arraycopy(values, 0, outVals, 0, n);
+        MatrixCursor cursor = new MatrixCursor(outCols, 1);
+        cursor.addRow(outVals);
+        return cursor;
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (mode != null && !mode.equals("r")) {
+            throw new FileNotFoundException("Read-only");
+        }
+        return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+}
