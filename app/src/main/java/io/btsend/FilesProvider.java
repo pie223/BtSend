@@ -25,16 +25,32 @@ public class FilesProvider extends ContentProvider {
     static final String AUTHORITY = "io.btsend.files";
     static final String DIR = "out";
 
+    /**
+     * Builds a URI for a cached file. The URI points at the file's own folder
+     * and does not contain the file name, so the phone's Bluetooth app can't
+     * reject it by looking at the extension in the URI. The real name is
+     * still reported through OpenableColumns.DISPLAY_NAME.
+     */
     static Uri uriFor(Context context, File file) throws IOException {
         File base = new File(context.getCacheDir(), DIR).getCanonicalFile();
-        String path = file.getCanonicalPath();
+        String path = file.getCanonicalFile().getParent();
         String root = base.getPath() + File.separator;
-        if (!path.startsWith(root)) throw new IOException("Outside cache");
+        if (path == null || !path.startsWith(root)) throw new IOException("Outside cache");
         Uri.Builder b = new Uri.Builder().scheme("content").authority(AUTHORITY);
         for (String seg : path.substring(root.length()).split(File.separator)) {
             b.appendPath(seg);
         }
         return b.build();
+    }
+
+    /** Extension to add in "renamed" mode so even strict phones accept the file. */
+    static String safeSuffixFor(String name) {
+        String real = mimeForName(name);
+        String send = sendTypeForName(name);
+        if (send.equals(real)) return "";
+        if (send.equals("text/xml")) return ".xml";
+        if (send.equals("text/plain")) return ".txt";
+        return ".zip";
     }
 
     static String mimeForName(String name) {
@@ -81,18 +97,23 @@ public class FilesProvider extends ContentProvider {
         return "application/zip";
     }
 
+    /** Resolves a URI to the single cached file inside the folder it names. */
     private File fileFor(Uri uri) throws FileNotFoundException {
         List<String> segs = uri.getPathSegments();
         if (segs.isEmpty()) throw new FileNotFoundException();
         try {
             File base = new File(getContext().getCacheDir(), DIR).getCanonicalFile();
-            File f = base;
-            for (String s : segs) f = new File(f, s);
-            f = f.getCanonicalFile();
-            if (!f.getPath().startsWith(base.getPath() + File.separator) || !f.isFile()) {
+            File dir = base;
+            for (String s : segs) dir = new File(dir, s);
+            dir = dir.getCanonicalFile();
+            if (!dir.getPath().startsWith(base.getPath() + File.separator) || !dir.isDirectory()) {
                 throw new FileNotFoundException(uri.toString());
             }
-            return f;
+            File[] files = dir.listFiles();
+            if (files == null || files.length != 1 || !files[0].isFile()) {
+                throw new FileNotFoundException(uri.toString());
+            }
+            return files[0];
         } catch (IOException e) {
             throw new FileNotFoundException(uri.toString());
         }
@@ -105,7 +126,11 @@ public class FilesProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return sendTypeForName(uri.getLastPathSegment());
+        try {
+            return sendTypeForName(fileFor(uri).getName());
+        } catch (FileNotFoundException e) {
+            return null;
+        }
     }
 
     @Override

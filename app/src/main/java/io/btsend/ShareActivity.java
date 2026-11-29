@@ -50,11 +50,15 @@ public class ShareActivity extends Activity {
             return;
         }
 
+        // The "renamed" share entry adds .xml/.txt/.zip for phones that check names.
+        ComponentName self = getIntent().getComponent();
+        final boolean renamed = self != null && self.getClassName().endsWith("Renamed");
+
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final ArrayList<Uri> copies = copyToCache(sources);
+                final ArrayList<File> copies = copyToCache(sources, renamed);
                 main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -120,15 +124,16 @@ public class ShareActivity extends Activity {
         return null;
     }
 
-    private ArrayList<Uri> copyToCache(List<Uri> sources) {
+    private ArrayList<File> copyToCache(List<Uri> sources, boolean renamed) {
         File base = new File(getCacheDir(), FilesProvider.DIR);
         deleteOld(base);
         File batch = new File(base, String.valueOf(System.currentTimeMillis()));
 
-        ArrayList<Uri> out = new ArrayList<>();
+        ArrayList<File> out = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Uri src = sources.get(i);
             String name = sanitize(displayName(src), i);
+            if (renamed) name = name + FilesProvider.safeSuffixFor(name);
             File dir = new File(batch, String.valueOf(i));
             if (!dir.mkdirs() && !dir.isDirectory()) continue;
             File target = new File(dir, name);
@@ -142,7 +147,8 @@ public class ShareActivity extends Activity {
                 int n;
                 while ((n = in.read(buf)) != -1) os.write(buf, 0, n);
                 os.flush();
-                out.add(FilesProvider.uriFor(this, target));
+                FilesProvider.uriFor(this, target); // validates the path
+                out.add(target);
             } catch (Exception e) {
                 target.delete();
             } finally {
@@ -153,25 +159,32 @@ public class ShareActivity extends Activity {
         return out;
     }
 
-    private void sendToBluetooth(ComponentName bluetooth, ArrayList<Uri> files) {
+    private void sendToBluetooth(ComponentName bluetooth, ArrayList<File> copies) {
+        ArrayList<Uri> files = new ArrayList<>();
+        String type = null;
+        for (File f : copies) {
+            try {
+                files.add(FilesProvider.uriFor(this, f));
+            } catch (Exception e) {
+                continue;
+            }
+            String t = FilesProvider.sendTypeForName(f.getName());
+            if (type == null) type = t;
+            else if (!type.equals(t)) type = "application/zip";
+        }
+        if (files.isEmpty()) {
+            toast(R.string.failed);
+            return;
+        }
         Intent send;
         if (files.size() == 1) {
-            Uri uri = files.get(0);
             send = new Intent(Intent.ACTION_SEND);
-            send.setType(FilesProvider.sendTypeForName(uri.getLastPathSegment()));
-            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_STREAM, files.get(0));
         } else {
             send = new Intent(Intent.ACTION_SEND_MULTIPLE);
-            String type = FilesProvider.sendTypeForName(files.get(0).getLastPathSegment());
-            for (Uri u : files) {
-                if (!type.equals(FilesProvider.sendTypeForName(u.getLastPathSegment()))) {
-                    type = "application/zip";
-                    break;
-                }
-            }
-            send.setType(type);
             send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, files);
         }
+        send.setType(type);
         ClipData clip = ClipData.newRawUri("", files.get(0));
         for (int i = 1; i < files.size(); i++) clip.addItem(new ClipData.Item(files.get(i)));
         send.setClipData(clip);
